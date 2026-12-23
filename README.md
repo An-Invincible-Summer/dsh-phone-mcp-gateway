@@ -1,6 +1,6 @@
-# dsh-phone-mcp-gateway（0.2.5 补丁版）
+# dsh-phone-mcp-gateway（0.2.6 补丁版）
 
-> **这是什么**：[yegetables/dsh-phone-mcp-gateway](https://github.com/yegetables/dsh-phone-mcp-gateway) 的非官方补丁版（0.2.5）。原版 0.2.4 声明只兼容 DSH `<0.3.0-0`，在 DSH 0.3.x（如手机 dsh-Go 的 0.3.0-rc.2）上会被拒绝安装。本仓库在原版代码基础上做了两件事：
+> **这是什么**：[yegetables/dsh-phone-mcp-gateway](https://github.com/yegetables/dsh-phone-mcp-gateway) 的非官方补丁版（0.2.6）。原版 0.2.4 声明只兼容 DSH `<0.3.0-0`，在 DSH 0.3.x（如手机 dsh-Go 的 0.3.0-rc.2）上会被拒绝安装。本仓库在原版代码基础上做了两件事：
 >
 > 1. **放宽兼容范围**：`engines.dsh` 与 peer 依赖改为 `>=0.2.1-rc.2 <0.4.0-0`，可装进 DSH 0.3。插件用到的凭据、命令等接口在 0.3 未变，手机桥握手方式也未变，所以只是版本号放行，未改协议逻辑。
 > 2. **收紧默认配置**（见下），装好即是保守姿态，不用再逐项关。
@@ -22,6 +22,21 @@ github:An-Invincible-Summer/dsh-phone-mcp-gateway
 1. 在 DSH 凭据服务中写入 `DSH_PHONE_MCP_TOKEN`，用 32 字节以上的随机字符串。token 只存凭据库，不要写进配置文件明文，也不要发到聊天/仓库里。
 2. 在 DSH 会话中执行 `/phone-mcp` 查看运行状态和可用地址；执行 `/phone-mcp config` 获取客户端配置片段（把其中的 token 换成你刚写的值）。
 3. 外部 agent 用 `Authorization: Bearer <token>` 连接 `http://<手机IP>:3847/mcp`（默认端口 3847、路径 `/mcp`）。
+
+## 0.2.6 新增：Userspace Tailscale（不用切 VPN）
+
+Android 只允许一个 VPN 同时运行：手机开着代理（梯子）时，Tailscale app 拿不到 VPN 槽位，外部 agent 就连不进手机。0.2.6 让插件在 DSH 的 proot Linux 环境里以 `--tun=userspace-networking` 模式自己运行官方静态版 `tailscaled`：
+
+- 不创建 TUN、不占 Android VPN 槽位，代理 app 照常开，两者共存；
+- 它作为一个新节点（默认主机名 `voka-phone`）加入你的 tailnet，入站连接被转发到本机同端口，网关看到的来源是 `127.0.0.1`，已在收紧后的 `allowedCidrs` 内，不用放宽任何安全配置；
+- 首次启动自动从 `pkgs.tailscale.com` 下载官方 arm64 静态包到 `/root/.dsh/tailscale/bin/`（约 34MB），节点状态持久化在 `/root/.dsh/tailscale/`，之后重启靠状态保持登录，不再需要 auth key；
+- 进程退出自动重启（退避 5s→60s）；`/phone-mcp` 状态里能看到节点是否在线及其 100.x 地址。
+
+启用方法：先在 Tailscale 管理后台生成一个 auth key（见下），写入 DSH 凭据库的 `DSH_TAILSCALE_AUTHKEY`（和 `DSH_PHONE_MCP_TOKEN` 一样，只进凭据库，不写配置文件、不发聊天）。插件检测到凭据写入后自动下载、启动并入网。没写 key 且从未入网时，插件不会下载任何东西，安静待命。
+
+生成 auth key：打开 Tailscale 管理后台的 Keys 页（Settings › Keys），点 **Generate auth key**，Description 填 `voka-phone`，**Reusable 关**（一次性即可，状态会持久化）、**Ephemeral 关**（开了节点离线会被删除）、Expiration 选 1 天就够（只限制入网时间窗，不影响已入网节点），Pre-approved 若有该选项就打开，Tags 不填。点 **Generate key** 后立刻复制（只显示一次），直接写进手机 DSH 凭据库，不要发到任何聊天里。入网成功后，在后台 Machines 页找到 `voka-phone` 节点，点 ⋯ 菜单选 **Disable key expiry**，免得节点密钥约 180 天后过期掉线。
+
+配置项在 `tailscale` 段：`enabled`（默认开）、`hostname`（默认 `voka-phone`）、`stateDir`（默认 `/root/.dsh/tailscale`，勿删，删了要重新入网）。
 
 ## 本补丁版的收紧默认配置
 

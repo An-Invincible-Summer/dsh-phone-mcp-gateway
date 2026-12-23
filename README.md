@@ -1,6 +1,42 @@
-# dsh-phone-mcp-gateway
+# dsh-phone-mcp-gateway（0.2.5 补丁版）
+
+> **这是什么**：[yegetables/dsh-phone-mcp-gateway](https://github.com/yegetables/dsh-phone-mcp-gateway) 的非官方补丁版（0.2.5）。原版 0.2.4 声明只兼容 DSH `<0.3.0-0`，在 DSH 0.3.x（如手机 dsh-Go 的 0.3.0-rc.2）上会被拒绝安装。本仓库在原版代码基础上做了两件事：
+>
+> 1. **放宽兼容范围**：`engines.dsh` 与 peer 依赖改为 `>=0.2.1-rc.2 <0.4.0-0`，可装进 DSH 0.3。插件用到的凭据、命令等接口在 0.3 未变，手机桥握手方式也未变，所以只是版本号放行，未改协议逻辑。
+> 2. **收紧默认配置**（见下），装好即是保守姿态，不用再逐项关。
+>
+> 原作者若发布官方兼容版，建议优先切回原版。本仓库仅为方便安装而存在，代码仍遵循原 MIT 许可。
 
 DSH 插件。把 Android 版 dsh-Go 的手机控制能力（读屏、点击、输入、打开应用等）作为标准 MCP Streamable HTTP 服务开放给外部 agent（opencode、Hermes、Claude Code 等）。
+
+## 快速安装
+
+在手机 dsh-Go 的插件管理里手动添加插件，填：
+
+```
+github:An-Invincible-Summer/dsh-phone-mcp-gateway
+```
+
+装好后还必须写 token，否则网关拒绝一切请求（503）：
+
+1. 在 DSH 凭据服务中写入 `DSH_PHONE_MCP_TOKEN`，用 32 字节以上的随机字符串。token 只存凭据库，不要写进配置文件明文，也不要发到聊天/仓库里。
+2. 在 DSH 会话中执行 `/phone-mcp` 查看运行状态和可用地址；执行 `/phone-mcp config` 获取客户端配置片段（把其中的 token 换成你刚写的值）。
+3. 外部 agent 用 `Authorization: Bearer <token>` 连接 `http://<手机IP>:3847/mcp`（默认端口 3847、路径 `/mcp`）。
+
+## 本补丁版的收紧默认配置
+
+与原版默认相比，本版开箱即收紧：
+
+| 项 | 本版默认 | 说明 |
+| --- | --- | --- |
+| `allowedCidrs` | 仅回环（`127.0.0.1/32`、`::1/128`）+ Tailscale（`100.64.0.0/10`、`fd7a:115c:a1e0::/48`） | 不再默认放行局域网私有网段；同 WiFi 的人连不上。要从局域网直连，自己把网段加回去 |
+| `tools.clipboard` | 关 | 剪贴板读写默认不暴露 |
+| `tools.calendar` | 关 | 日历读取默认不暴露 |
+| `tools.chat`（`ask_dsh`） | 关 | 与手机 dsh 对话的通道默认关闭，它不走手机逐条确认，需要时再开 |
+| `tools.screen` / `apps` / `notify` | 开 | 核心操控（读屏、点击、输入、打开应用、发通知）默认可用 |
+| `tools.androidShell` / `diagnostics` / `allowUnknownTools` | 关 | 与原版一致，保守拒绝 |
+
+其余安全机制与原版相同：未配置 token 时拒绝全部请求、Bearer token 常量时间比较、Origin 防 DNS 重绑定、手机端逐条确认弹窗保留。详见下方「安全模型」。
 
 ## 工作方式
 
@@ -48,7 +84,7 @@ DSH 插件。把 Android 版 dsh-Go 的手机控制能力（读屏、点击、�
 | `port` | `3847` | 重载 | 监听端口 |
 | `endpointPath` | `/mcp` | 重载 | MCP 路径 |
 | `auth.credentialRef` | `DSH_PHONE_MCP_TOKEN` | — | 固定值 |
-| `allowedCidrs` | 回环、Tailscale（`100.64.0.0/10`、`fd7a:115c:a1e0::/48`）、私有网段 | 立即 | 留空则拒绝全部 |
+| `allowedCidrs` | 仅回环 + Tailscale（`100.64.0.0/10`、`fd7a:115c:a1e0::/48`），本补丁版已收紧 | 立即 | 留空则拒绝全部 |
 | `tools.*` | 见下表 | 立即 | 改动后向已连接客户端发送 `notifications/tools/list_changed` |
 | `session.idleTimeoutSec` | `300` | 立即 | 空闲多久释放手机控制权（30–3600） |
 | `session.maxSessions` | `4` | 立即 | 最大并发会话数（1–16）；满了时踢掉最久未活动且没有进行中调用的会话；全部都在调用中则返回 503 |
@@ -62,9 +98,9 @@ DSH 插件。把 Android 版 dsh-Go 的手机控制能力（读屏、点击、�
 | `screen` | 开 | `screen` `collect` `tap` `type` `scroll` `key` `tap_xy` `handoff` |
 | `apps` | 开 | `apps` `open` `intent` |
 | `notify` | 开 | `notify` |
-| `clipboard` | 开 | `clipboard` |
-| `calendar` | 开 | `calendar_list` |
-| `chat` | 开 | `ask_dsh`（插件自带，见下） |
+| `clipboard` | 关（本补丁版收紧） | `clipboard` |
+| `calendar` | 关（本补丁版收紧） | `calendar_list` |
+| `chat` | 关（本补丁版收紧） | `ask_dsh`（插件自带，见下） |
 | `androidShell` | 关 | `android_shell` |
 | `diagnostics` | 关 | `diagnostics` |
 | `allowUnknownTools` | 关 | 手机端将来新增、本插件尚未收录的工具 |

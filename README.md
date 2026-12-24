@@ -9,6 +9,8 @@
 
 DSH 插件。把 Android 版 dsh-Go 的手机控制能力（读屏、点击、输入、打开应用等）作为标准 MCP Streamable HTTP 服务开放给外部 agent（opencode、Hermes、Claude Code 等）。
 
+> 连不上、报 401/403/503、工具看不到？先看[排障手册](docs/TROUBLESHOOTING.md)。
+
 ## 快速安装
 
 在手机 dsh-Go 的插件管理里手动添加插件，填：
